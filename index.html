@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>色感大比拼！</title>
+    <script src="https://cdn.jsdelivr.net/npm/@jaames/iro@5"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        :root { --bg-color: #f8f9fa; --primary: #4a90e2; --grey: #bdc3c7; }
+        body { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; background: var(--bg-color); margin: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; color: #2c3e50; }
+        .container { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); width: 90%; max-width: 550px; margin: 20px 0; position: relative; }
+        h1 { cursor: pointer; text-align: center; margin-bottom: 25px; }
+        .hidden { display: none !important; }
+        .section { margin-bottom: 18px; }
+        label { display: block; margin-bottom: 6px; font-weight: bold; font-size: 14px; }
+        
+        /* 选项样式 */
+        .option-group { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+        .item-tip { cursor: help; border-bottom: 1px dashed #999; }
+        
+        button { background: var(--primary); color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-size: 16px; width: 100%; transition: 0.2s; }
+        button:hover { filter: brightness(1.1); }
+        .back-btn { background: #95a5a6; margin-top: 15px; font-size: 14px; padding: 8px; }
+
+        /* 游戏区域 */
+        .game-zone { display: flex; flex-direction: column; align-items: center; }
+        .color-display-area { width: 100%; height: 150px; position: relative; background: #eee; border-radius: 10px; margin-bottom: 20px; overflow: hidden; }
+        .color-box { width: 80px; height: 80px; border-radius: 8px; border: 2px solid white; box-shadow: 0 2px 10px rgba(0,0,0,0.1); display: flex; align-items: center; justify-content: center; font-size: 10px; text-align: center; pointer-events: auto; }
+        #target-box { position: absolute; left: 50px; top: 35px; z-index: 2; cursor: default; }
+        #user-box { position: absolute; right: 50px; top: 35px; z-index: 2; }
+        
+        /* 交互区 */
+        #controls-container.locked { opacity: 0.5; pointer-events: none; filter: grayscale(1); }
+        #wheel-container { margin: 15px 0; }
+        .slider-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-family: monospace; }
+        .slider-row input[type="range"] { flex: 1; cursor: ns-resize; }
+        .slider-row input[type="number"] { width: 50px; }
+
+        /* 结果展示区 (非弹窗) */
+        #analysis-board { margin-top: 20px; padding-top: 20px; border-top: 2px solid #eee; width: 100%; }
+        .res-row { margin: 8px 0; font-size: 15px; }
+        .score-text { font-size: 24px; color: #e67e22; font-weight: bold; }
+        .btn-group { display: flex; gap: 8px; margin-top: 15px; }
+        .btn-group button { font-size: 12px; padding: 6px; }
+
+        footer { margin-top: auto; padding: 20px; font-size: 12px; color: #999; }
+    </style>
+</head>
+<body>
+
+<div id="home-page" class="container">
+    <h1 id="main-title">色感大比拼！（当你看到这行字意味着本网页还在搭建中</h1>
+    <div class="section">
+        <label>选择答题模式：</label>
+        <div class="option-group">
+            <span class="item-tip" title="通过拖动圆环和方块选择颜色">
+                <input type="radio" name="mode" value="wheel" checked> 色环取色
+            </span>
+            <span class="item-tip" title="直接输入RGB数值或通过滑条微调，支持滚轮">
+                <input type="radio" name="mode" value="numeric"> 数值取色
+            </span>
+        </div>
+    </div>
+    <div class="section">
+        <label>选择颜色：</label>
+        <select id="color-type" onchange="toggleColorInput()" style="width:100%; padding:8px; border-radius:5px;">
+            <option value="random">随机颜色</option>
+            <option value="specified">指定颜色 (#Hex)</option>
+            <option value="seed">种子生成</option>
+        </select>
+        <input type="text" id="color-input-extra" class="hidden" placeholder="输入Hex或种子" style="margin-top:10px; width:100%; padding:8px; box-sizing:border-box;">
+    </div>
+    <div class="section">
+        <label>选择难度：</label>
+        <div class="option-group">
+            <span class="item-tip" title="允许拖动目标色块至屏幕任何地方进行比对"><input type="radio" name="diff" value="baby"> 宝宝级</span>
+            <span class="item-tip" title="普通操作，无限次微调"><input type="radio" name="diff" value="normal" checked> 普通级</span>
+            <span class="item-tip" title="滑块或滚轮一旦开始移动，停止操作1秒后即永久锁定"><input type="radio" name="diff" value="master"> 大师级</span>
+            <span class="item-tip" title="目标颜色仅出现3秒，随后消失，凭记忆调色"><input type="checkbox" id="hell-mode"> 地狱模式</span>
+        </div>
+    </div>
+    <div class="section">
+        <label>你的名字：</label>
+        <input type="text" id="username" placeholder="输入大名" style="width:100%; padding:8px; box-sizing:border-box;">
+    </div>
+    <button onclick="startGame()">GO !</button>
+</div>
+
+<div id="game-page" class="container hidden">
+    <div class="game-zone">
+        <div class="color-display-area" id="capture-area">
+            <div id="target-box" class="color-box">目标</div>
+            <div id="user-box" class="color-box">你的颜色</div>
+        </div>
+
+        <div id="controls-container">
+            <div id="wheel-container"></div>
+            <div id="numeric-inputs" class="hidden">
+                <div class="slider-row">R <input type="range" min="0" max="255" id="r-range"> <input type="number" id="r-num" min="0" max="255"></div>
+                <div class="slider-row">G <input type="range" min="0" max="255" id="g-range"> <input type="number" id="g-num" min="0" max="255"></div>
+                <div class="slider-row">B <input type="range" min="0" max="255" id="b-range"> <input type="number" id="b-num" min="0" max="255"></div>
+            </div>
+        </div>
+
+        <p id="master-notice" class="hidden" style="color:#e74c3c; font-size:12px; font-weight:bold;">大师级：滑块/滚轮操作停止1秒后将锁定！</p>
+        <button id="analyze-btn" onclick="analyzeColor()">色感分析</button>
+        
+        <div id="analysis-board" class="hidden">
+            <div class="res-row" id="res-target">目标：RGB(---)</div>
+            <div class="res-row" id="res-user">你调的：RGB(---)</div>
+            <div class="res-row score-text" id="res-score">得分：0</div>
+            <div class="res-row" id="res-bias" style="color:#7f8c8d; font-size:13px;"></div>
+            <div class="btn-group">
+                <button onclick="pkFriend()">和好友PK</button>
+                <button onclick="copyResult()">复制结果</button>
+                <button onclick="shareImage()">生成结果图</button>
+            </div>
+        </div>
+
+        <button class="back-btn" onclick="location.reload()">返回首页</button>
+    </div>
+</div>
+
+<div id="easter-egg" class="container hidden">
+    <h1>碎碎念...</h1>
+    <p>你居然找到我了。</p>
+    <p>奖励三瓷币！</p>
+    <p>瓷币是什么？那是魔界的通用货币啦~</p>
+    <button onclick="location.reload()">回去了</button>
+</div>
+
+<footer>@Pinci college</footer>
+
+<script>
+    let colorWheel, targetRGB, userRGB = {r: 255, g: 255, b: 255}, clickCount = 0;
+    let masterTimer = null, isLocked = false;
+
+    // 1. 彩蛋
+    document.getElementById('main-title').onclick = () => {
+        if(++clickCount >= 5) {
+            document.getElementById('home-page').classList.add('hidden');
+            document.getElementById('easter-egg').classList.remove('hidden');
+        }
+    };
+
+    function toggleColorInput() {
+        const type = document.getElementById('color-type').value;
+        document.getElementById('color-input-extra').className = type === 'random' ? 'hidden' : '';
+    }
+
+    function seedToColor(seed) {
+        let hash = 0;
+        for (let i = 0; i < seed.length; i++) hash = seed.charCodeAt(i) + ((hash << 5) - hash);
+        return { r: (hash & 0xFF0000) >> 16, g: (hash & 0x00FF00) >> 8, b: hash & 0x0000FF };
+    }
+
+    // 2. 开始游戏
+    function startGame() {
+        const type = document.getElementById('color-type').value;
+        const extra = document.getElementById('color-input-extra').value;
+        const diff = document.querySelector('input[name="diff"]:checked').value;
+        
+        // 初始化目标颜色
+        if(type === 'random') targetRGB = {r: Math.floor(Math.random()*256), g: Math.floor(Math.random()*256), b: Math.floor(Math.random()*256)};
+        else if(type === 'specified') {
+            const res = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(extra.startsWith('#')?extra:'#'+extra);
+            targetRGB = res ? {r:parseInt(res[1], 16), g:parseInt(res[2], 16), b:parseInt(res[3], 16)} : {r:120,g:120,b:120};
+        } else targetRGB = seedToColor(extra || "default");
+
+        const targetEl = document.getElementById('target-box');
+        targetEl.style.backgroundColor = `rgb(${targetRGB.r}, ${targetRGB.g}, ${targetRGB.b})`;
+        
+        // 地狱模式
+        if(document.getElementById('hell-mode').checked) {
+            setTimeout(() => { if(!isLocked) targetEl.style.backgroundColor = '#777'; }, 3000);
+        }
+
+        // 大师模式提醒
+        if(diff === 'master') document.getElementById('master-notice').classList.remove('hidden');
+
+        // 宝宝级别拖拽初始化
+        if(diff === 'baby') initDrag(targetEl);
+
+        document.getElementById('home-page').classList.add('hidden');
+        document.getElementById('game-page').classList.remove('hidden');
+        initPicker();
+    }
+
+    // 3. 核心交互：取色器
+    function initPicker() {
+        const mode = document.querySelector('input[name="mode"]:checked').value;
+        const diff = document.querySelector('input[name="diff"]:checked').value;
+
+        if(mode === 'wheel') {
+            colorWheel = new iro.ColorPicker("#wheel-container", { width: 220, color: "#fff" });
+            colorWheel.on('color:change', (color) => {
+                if(isLocked) return;
+                userRGB = color.rgb;
+                updateUserBox();
+                if(diff === 'master') triggerMasterLock();
+            });
+        } else {
+            document.getElementById('numeric-inputs').classList.remove('hidden');
+            ['r','g','b'].forEach(c => {
+                const range = document.getElementById(`${c}-range`);
+                const num = document.getElementById(`${c}-num`);
+                const update = (v) => {
+                    if(isLocked) return;
+                    range.value = num.value = v;
+                    userRGB[c] = parseInt(v);
+                    updateUserBox();
+                    if(diff === 'master') triggerMasterLock();
+                };
+                range.oninput = (e) => update(e.target.value);
+                num.oninput = (e) => update(e.target.value);
+                // 滚轮支持
+                range.onwheel = (e) => {
+                    e.preventDefault();
+                    let val = parseInt(range.value) + (e.deltaY < 0 ? 5 : -5);
+                    update(Math.max(0, Math.min(255, val)));
+                };
+            });
+        }
+    }
+
+    function triggerMasterLock() {
+        if(masterTimer) clearTimeout(masterTimer);
+        masterTimer = setTimeout(() => {
+            isLocked = true;
+            document.getElementById('controls-container').classList.add('locked');
+            document.getElementById('master-notice').innerText = "已锁定！请进行分析。";
+        }, 1000);
+    }
+
+    function updateUserBox() {
+        document.getElementById('user-box').style.backgroundColor = `rgb(${userRGB.r}, ${userRGB.g}, ${userRGB.b})`;
+    }
+
+    // 4. 宝宝级别拖拽
+    function initDrag(el) {
+        let active = false, currentX, currentY, initialX, initialY, xOffset = 0, yOffset = 0;
+        const area = document.getElementById('capture-area');
+        
+        area.addEventListener("mousedown", dragStart);
+        document.addEventListener("mouseup", dragEnd);
+        document.addEventListener("mousemove", drag);
+
+        function dragStart(e) {
+            if (e.target === el) {
+                initialX = e.clientX - xOffset;
+                initialY = e.clientY - yOffset;
+                active = true;
+            }
+        }
+        function dragEnd() { active = false; }
+        function drag(e) {
+            if (active) {
+                e.preventDefault();
+                currentX = e.clientX - initialX;
+                currentY = e.clientY - initialY;
+                xOffset = currentX;
+                yOffset = currentY;
+                el.style.transform = `translate3d(${currentX}px, ${currentY}px, 0)`;
+            }
+        }
+    }
+
+    // 5. 分析与结果
+    function analyzeColor() {
+        isLocked = true; // 分析后强制锁定
+        // 如果是地狱模式，恢复颜色显示
+        document.getElementById('target-box').style.backgroundColor = `rgb(${targetRGB.r}, ${targetRGB.g}, ${targetRGB.b})`;
+
+        const dist = Math.sqrt(Math.pow(targetRGB.r-userRGB.r,2)+Math.pow(targetRGB.g-userRGB.g,2)+Math.pow(targetRGB.b-userRGB.b,2));
+        const score = Math.max(0, (100 - (dist / Math.sqrt(255*255*3) * 100))).toFixed(2);
+
+        let bias = "";
+        if(Math.abs(targetRGB.r - userRGB.r) > 15) bias += userRGB.r > targetRGB.r ? "偏红 " : "欠红 ";
+        if(Math.abs(targetRGB.g - userRGB.g) > 15) bias += userRGB.g > targetRGB.g ? "偏绿 " : "欠绿 ";
+        if(Math.abs(targetRGB.b - userRGB.b) > 15) bias += userRGB.b > targetRGB.b ? "偏蓝 " : "欠蓝 ";
+        
+        document.getElementById('res-target').innerText = `目标颜色：RGB(${targetRGB.r}, ${targetRGB.g}, ${targetRGB.b})`;
+        document.getElementById('res-user').innerText = `你的颜色：RGB(${userRGB.r}, ${userRGB.g}, ${userRGB.b})`;
+        document.getElementById('res-score').innerText = `色感得分：${score}`;
+        document.getElementById('res-bias').innerText = "诊断：" + (bias || "完美的色彩掌控者！");
+        
+        document.getElementById('analysis-board').classList.remove('hidden');
+        document.getElementById('analyze-btn').classList.add('hidden');
+        // 滚动到结果区
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    }
+
+    function copyResult() {
+        const name = document.getElementById('username').value || "无名英雄";
+        const score = document.getElementById('res-score').innerText;
+        navigator.clipboard.writeText(`【色感大比拼】我是${name}，${score}！敢来PK吗？`);
+        alert("结果已复制！");
+    }
+
+    function shareImage() {
+        const board = document.getElementById('game-page');
+        html2canvas(board).then(canvas => {
+            const link = document.createElement('a');
+            link.download = '色感战报.png';
+            link.href = canvas.toDataURL();
+            link.click();
+        });
+    }
+
+    function pkFriend() {
+        const val = prompt("输入好友的分数进行比对：");
+        if(val) {
+            const myScore = parseFloat(document.getElementById('res-score').innerText.replace(/[^\d.]/g,''));
+            const diff = (myScore - parseFloat(val)).toFixed(2);
+            alert(`PK报告：你比Ta${diff>0?'强了':'弱了'} ${Math.abs(diff)} 分！`);
+        }
+    }
+</script>
+</body>
+</html>
